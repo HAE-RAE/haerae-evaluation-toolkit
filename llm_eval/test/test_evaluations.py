@@ -85,6 +85,26 @@ def test_math_match_counts_unparseable_prediction_as_parse_failure():
     assert metrics["parse_failure_rate"] == 1.0
 
 
+def test_math_match_verify_exception_is_counted_and_falls_back(monkeypatch):
+    """An exception inside math_verify.verify is a verification failure, not a wrong answer."""
+    import llm_eval.evaluation.math_eval as math_eval
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("simulated verify timeout")
+
+    monkeypatch.setattr(math_eval, "verify", boom)
+    evaluator = get_evaluator("math_match")
+    samples = [
+        {"prediction": "Answer: $2$", "reference": "$2$"},
+        {"prediction": "Answer: $3$", "reference": "$2$"},
+    ]
+    metrics = evaluator.evaluate_predictions(samples)
+    assert metrics["verify_failure_rate"] == 1.0
+    assert [s["evaluation"]["fallback_used"] for s in samples] == [True, True]
+    assert [s["evaluation"]["is_correct"] for s in samples] == [True, False]
+    assert metrics["accuracy"] == pytest.approx(0.5)
+
+
 @pytest.mark.parametrize("reference", ["", None, "   ", "123"])
 def test_partial_match_rejects_empty_normalized_reference(reference):
     evaluator = get_evaluator("partial_match", ignore_numbers=True)
