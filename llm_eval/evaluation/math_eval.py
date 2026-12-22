@@ -134,17 +134,14 @@ class MathMatchEvaluator(BaseEvaluator):
     def verify_equivalent(self, pred: Any, ref: Any) -> bool:
         """
         Verifies if two mathematical expressions are equivalent.
-        Returns False if verification fails.
+        Returns False if either side is missing. Exceptions raised by
+        math_verify propagate so that `evaluate_predictions` can count them
+        in `verify_failure_rate` and fall back to string comparison.
         """
         if pred is None or ref is None:
             return False
 
-        try:
-            return verify(ref, pred)
-        except Exception as e:
-            logger.warning(f"Verification failed between: {pred} and {ref}")
-            logger.warning(f"Error: {str(e)}")
-            return False
+        return verify(ref, pred)
 
     def evaluate_predictions(self, samples: List[Dict[str, Any]]) -> Dict[str, float]:
         """
