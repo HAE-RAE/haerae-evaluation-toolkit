@@ -146,6 +146,8 @@ class LLMJudgeEvaluator(BaseEvaluator):
         total_correct = 0
         verdict_count = 0
         parse_failures = 0
+        score_attempts = 0
+        score_failures = 0
 
         batch_inputs = []
         batch_indices = []
@@ -200,6 +202,7 @@ class LLMJudgeEvaluator(BaseEvaluator):
                     # For K2_EVAL judge type, use K2EvalResponseParser to extract score.
                     if j_type == JudgeType.K2_EVAL:
                         parser = self.parsers.get(JudgeType.K2_EVAL)
+                        score_attempts += 1
                         try:
                             parsed = parser.parse(judge_response)
                             sample["judge_score"] = parsed["score"]
@@ -207,13 +210,17 @@ class LLMJudgeEvaluator(BaseEvaluator):
                             score_count += 1
                         except Exception as e:
                             logger.error(f"Error parsing K2-Eval response: {e}")
+                            score_failures += 1
                     elif j_type == JudgeType.RUBRIC_AND_RESPONSE:
-                        if "judge_score" in judge_responses[response_idx]:
-                            score = judge_responses[response_idx]["judge_score"]
-                            if isinstance(score, (int, float)):
-                                sample["judge_score"] = score
-                                total_score += score
-                                score_count += 1
+                        score_attempts += 1
+                        score = judge_responses[response_idx].get("judge_score")
+                        if isinstance(score, (int, float)):
+                            sample["judge_score"] = score
+                            total_score += score
+                            score_count += 1
+                        else:
+                            # e.g. the HF judge writes "error" when it cannot extract a score
+                            score_failures += 1
                     elif j_type in (JudgeType.RUBRIC_RESPONSE_AND_GOLD, JudgeType.RESPONSE_COMPARISON):
                         verdict_count += 1
                         evaluation = {"raw_output": judge_response}
@@ -247,6 +254,8 @@ class LLMJudgeEvaluator(BaseEvaluator):
         metrics = {}
         if score_count > 0:
             metrics["average_judge_score"] = total_score / score_count
+        if score_attempts:
+            metrics["judge_score_failures"] = score_failures
         if verdict_count:
             metrics["judge_accuracy"] = total_correct / verdict_count
             metrics["judge_parse_failures"] = parse_failures
