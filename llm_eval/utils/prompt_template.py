@@ -88,15 +88,15 @@ def extract_final_answer(raw_output: str) -> str:
     Returns:
         str: The extracted final answer (or the original raw_output if no match is found).
     """
-    match = re.search(MULTILINGUAL_ANSWER_PATTERN, raw_output, flags=re.DOTALL)
-    if match:
-        # The "content" group captures the actual final answer part.
-        content = match.group("content")
-        # Final processing: here we simply strip the whitespace.
-        return content.strip()
-    else:
-        # If the pattern is not found, return the original raw output.
-        return raw_output
+    # Use the last marker: reasoning may mention a candidate answer
+    # (e.g. "답: ①일 수도 있습니다") before the final answer marker.
+    matches = list(re.finditer(MULTILINGUAL_ANSWER_MARKER_PATTERN, raw_output))
+    if matches:
+        content = raw_output[matches[-1].end():].strip()
+        if content:
+            return content
+    # If no marker with content is found, return the original raw output.
+    return raw_output
 
 def default_cot_parser(raw_output: str) -> Tuple[str, str]:
     """
@@ -121,30 +121,34 @@ def default_cot_parser(raw_output: str) -> Tuple[str, str]:
 
 
 MULTILINGUAL_ANSWER_REGEXES = [
-    r"Answer\s*:",
-    r"Final\s*Answer\s*:",
-    r"답변\s*:",
-    r"정답\s*:",
-    r"정답은\s*:",
-    r"답\s*:",
-    r"답은\s*:",
-    r"답안\s*:",
-    r"答案\s*[:：]",
-    r"解答\s*[:：]",
-    r"回答\s*[:：]",
-    r"答\s*[:：]",
-    r"Jawaban\s*:",
-    r"Réponse\s*:",
-    r"Resposta\s*:",
-    r"Jibu\s*:",
-    r"Idahun\s*:",
-    r"Ìdáhùn\s*:",
-    r"Idáhùn\s*:",
-    r"Àmọ̀nà\s*:",
-    r"Àdáhùn\s*:",
-    r"Ànúgọ\s*:",
-    r"Àṣàyàn\s*:",
+    r"(?:\*\*)?Final\s*Answer\s*(?:\*\*)?\s*[:：](?:\*\*)?",
+    r"(?:\*\*)?Answer\s*(?:\*\*)?\s*[:：](?:\*\*)?",
+    r"(?<![가-힣A-Za-z])(?:\*\*)?답변\s*(?:\*\*)?\s*[:：](?:\*\*)?",
+    r"(?<![가-힣A-Za-z])(?:\*\*)?정답은\s*(?:\*\*)?\s*[:：](?:\*\*)?",
+    r"(?<![가-힣A-Za-z])(?:\*\*)?정답\s*(?:\*\*)?\s*[:：](?:\*\*)?",
+    r"(?<![가-힣A-Za-z])(?:\*\*)?답안\s*(?:\*\*)?\s*[:：](?:\*\*)?",
+    r"(?<![가-힣A-Za-z])(?:\*\*)?답은\s*(?:\*\*)?\s*[:：](?:\*\*)?",
+    r"(?<![가-힣A-Za-z])(?:\*\*)?답\s*(?:\*\*)?\s*[:：](?:\*\*)?",
+    r"(?:\*\*)?答案\s*(?:\*\*)?\s*[:：](?:\*\*)?",
+    r"(?:\*\*)?解答\s*(?:\*\*)?\s*[:：](?:\*\*)?",
+    r"(?:\*\*)?回答\s*(?:\*\*)?\s*[:：](?:\*\*)?",
+    r"(?:\*\*)?答\s*(?:\*\*)?\s*[:：](?:\*\*)?",
+    r"(?:\*\*)?Jawaban\s*(?:\*\*)?\s*[:：](?:\*\*)?",
+    r"(?:\*\*)?Réponse\s*(?:\*\*)?\s*[:：](?:\*\*)?",
+    r"(?:\*\*)?Resposta\s*(?:\*\*)?\s*[:：](?:\*\*)?",
+    r"(?:\*\*)?Jibu\s*(?:\*\*)?\s*[:：](?:\*\*)?",
+    r"(?:\*\*)?Idahun\s*(?:\*\*)?\s*[:：](?:\*\*)?",
+    r"(?:\*\*)?Ìdáhùn\s*(?:\*\*)?\s*[:：](?:\*\*)?",
+    r"(?:\*\*)?Idáhùn\s*(?:\*\*)?\s*[:：](?:\*\*)?",
+    r"(?:\*\*)?Àmọ̀nà\s*(?:\*\*)?\s*[:：](?:\*\*)?",
+    r"(?:\*\*)?Àdáhùn\s*(?:\*\*)?\s*[:：](?:\*\*)?",
+    r"(?:\*\*)?Ànúgọ\s*(?:\*\*)?\s*[:：](?:\*\*)?",
+    r"(?:\*\*)?Àṣàyàn\s*(?:\*\*)?\s*[:：](?:\*\*)?",
 ]
+
+MULTILINGUAL_ANSWER_MARKER_PATTERN = (
+    r"(?i)(?:" + "|".join(MULTILINGUAL_ANSWER_REGEXES) + r")\s*"
+)
 
 MULTILINGUAL_ANSWER_PATTERN = (
     r"(?i)(" + "|".join(MULTILINGUAL_ANSWER_REGEXES) + r")\s*(?P<content>.+)"
